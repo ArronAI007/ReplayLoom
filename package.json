@@ -1,12 +1,26 @@
 {
-  "name": "replayloom-agent",
+  "name": "replayloom",
   "private": true,
   "type": "module",
-  "description": "Node-side agent runner for ReplayLoom, built on @earendil-works/pi-coding-agent.",
+  "description": "Verified agent workbench: Task → Run → Sandbox → Artifact → Evidence → Verdict.",
   "scripts": {
-    "check": "node --check src/replayloom/agent/pi_runner.mjs"
+    "dev": "pnpm --parallel --filter @replayloom/web --filter @replayloom/worker dev",
+    "dev:web": "pnpm --filter @replayloom/web dev",
+    "dev:worker": "pnpm --filter @replayloom/worker dev",
+    "worker:once": "pnpm --filter @replayloom/worker start -- --once",
+    "build": "pnpm --filter @replayloom/web build",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "pnpm -r typecheck",
+    "check:pi": "node --check src/replayloom/agent/pi_runner.mjs"
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.11.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
   }
 }

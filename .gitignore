@@ -227,3 +227,8 @@ __marimo__/
 
 # Node dependencies (pi-coding-agent SDK)
 node_modules/
+
+# ReplayLoom Workbench local state
+.data/
+**/.next/
+**/*.tsbuildinfo

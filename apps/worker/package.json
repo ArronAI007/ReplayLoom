@@ -1,0 +1,22 @@
+{
+  "name": "@replayloom/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts --poll",
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@replayloom/agent-adapters": "workspace:*",
+    "@replayloom/artifact-store": "workspace:*",
+    "@replayloom/contracts": "workspace:*",
+    "@replayloom/core": "workspace:*",
+    "@replayloom/evidence": "workspace:*",
+    "@replayloom/policy": "workspace:*",
+    "@replayloom/sandbox": "workspace:*",
+    "@replayloom/task-runtime": "workspace:*",
+    "@replayloom/verifiers": "workspace:*"
+  }
+}
