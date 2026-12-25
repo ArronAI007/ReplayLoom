@@ -1,0 +1,43 @@
+name: ReplayLoom PR Gate
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  agent-regression-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ReplayLoom
+        run: pip install -e .
+
+      # Replace the baseline/candidate commands with the old and new agent
+      # versions or harness builds you want to compare. The baseline can be
+      # omitted when you only need the candidate to pass.
+      - name: ReplayLoom PR Gate
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          replayloom gate cases/*/case.json \
+            --baseline '["pi","-p","{prompt}"]' \
+            --candidate '["pi","-p","{prompt}"]' \
+            --report-json reports/gate.json \
+            --report-md reports/gate.md
+
+      - name: Upload gate report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: replayloom-gate-report
+          path: |
+            reports/
+            .replayloom/runs/*/report.json
+            .replayloom/runs/*/stdout.log
+            .replayloom/runs/*/stderr.log

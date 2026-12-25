@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "id": "demo-hello-fix",
+  "title": "Demo: mock agent creates hello.txt",
+  "task": {
+    "prompt": "Create hello.txt containing the word hello.",
+    "timeout_sec": 60,
+    "setup": []
+  },
+  "workspace": {
+    "kind": "files",
+    "dir": "workspace"
+  },
+  "agent": {
+    "name": "mock",
+    "command": [
+      "python3",
+      "-c",
+      "from pathlib import Path; Path('hello.txt').write_text('hello\\n')",
+      "{prompt}"
+    ],
+    "env_mode": "clean"
+  },
+  "checks": [
+    {
+      "name": "hello-file-exists",
+      "type": "file_exists",
+      "path": "hello.txt"
+    },
+    {
+      "name": "hello-file-content",
+      "type": "file_contains",
+      "path": "hello.txt",
+      "text": "hello"
+    }
+  ]
+}
