@@ -14,8 +14,14 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install ReplayLoom
-        run: pip install -e .
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install ReplayLoom (Python + Pi SDK)
+        run: |
+          pip install -e .
+          npm install --ignore-scripts --no-audit --no-fund
 
       # Replace the baseline/candidate commands with the old and new agent
       # versions or harness builds you want to compare. The baseline can be
@@ -26,8 +32,8 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         run: |
           replayloom gate cases/*/case.json \
-            --baseline '["pi","-p","{prompt}"]' \
-            --candidate '["pi","-p","{prompt}"]' \
+            --baseline '["replayloom-pi-agent","--prompt-file","{prompt_file}"]' \
+            --candidate '["replayloom-pi-agent","--prompt-file","{prompt_file}"]' \
             --report-json reports/gate.json \
             --report-md reports/gate.md
 

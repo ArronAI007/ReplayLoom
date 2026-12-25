@@ -1,0 +1,12 @@
+{
+  "name": "replayloom-agent",
+  "private": true,
+  "type": "module",
+  "description": "Node-side agent runner for ReplayLoom, built on @earendil-works/pi-coding-agent.",
+  "scripts": {
+    "check": "node --check src/replayloom/agent/pi_runner.mjs"
+  },
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "1.11.0"
+  }
+}

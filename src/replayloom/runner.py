@@ -136,6 +136,7 @@ def replay_case(
             "run_dir": str(run_dir),
             "stdout": str(run_dir / "stdout.log"),
             "stderr": str(run_dir / "stderr.log"),
+            "trajectory": str(run_dir / "trajectory.jsonl"),
             "final_workspace": str(run_dir / "final_workspace"),
             "report": str(run_dir / "report.json"),
         },
@@ -152,6 +153,8 @@ def replay_case(
             extra_env=extra_env,
             extra_inherit=extra_inherit,
         )
+        # Structured agent events (Pi SDK runner) land next to logs, outside the workspace.
+        sandbox.env["REPLAYLOOM_TRAJECTORY"] = str(run_dir / "trajectory.jsonl")
         report["env"] = {"mode": sandbox.env_mode, "keys": sorted(sandbox.env)}
         command = render_command(
             command_template,

@@ -17,7 +17,11 @@ def test_builtin_adapters_cover_expected_agents():
 
 
 def test_resolve_command_spec_forms():
-    assert resolve_command_spec("pi") == ["pi", "-p", "{prompt}"]
+    assert resolve_command_spec("pi") == [
+        "replayloom-pi-agent",
+        "--prompt-file",
+        "{prompt_file}",
+    ]
     assert resolve_command_spec('["a", "b c", "{prompt}"]') == ["a", "b c", "{prompt}"]
     assert resolve_command_spec('a "b c" {prompt}') == ["a", "b c", "{prompt}"]
     assert resolve_command_spec(["x", "{prompt}"]) == ["x", "{prompt}"]

@@ -73,25 +73,55 @@ def test_record_captures_bundle_and_redacts_secrets(tmp_path):
         )
 
 
-def test_record_uses_adapter_default_command(tmp_path, monkeypatch):
+def test_record_uses_pi_adapter_default_command(tmp_path, monkeypatch):
     ws = make_workspace(tmp_path)
-    # Simulate an installed 'pi' binary that records its argv and exits 0.
+    # Simulate the installed console script that launches the Pi SDK runner.
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    fake_pi = bin_dir / "pi"
-    fake_pi.write_text(
+    fake_agent = bin_dir / "replayloom-pi-agent"
+    fake_agent.write_text(
         "#!/bin/sh\nprintf '%s\\n' \"$@\" > args.txt\nprintf 'done'\n", encoding="utf-8"
     )
-    fake_pi.chmod(0o755)
+    fake_agent.chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}:{__import__('os').environ['PATH']}")
     bundle = tmp_path / "bundle"
     manifest = record_failure(
         agent="pi", task="hello pi", workspace=ws, out_dir=bundle
     )
     assert manifest["exit_code"] == 0
-    assert manifest["command_template"] == ["pi", "-p", "{prompt}"]
-    assert "hello pi" in (ws / "args.txt").read_text(encoding="utf-8")
+    assert manifest["command_template"] == [
+        "replayloom-pi-agent",
+        "--prompt-file",
+        "{prompt_file}",
+    ]
+    args = (ws / "args.txt").read_text(encoding="utf-8").splitlines()
+    assert args[0] == "--prompt-file"
+    assert args[1] == str(bundle / "prompt.md")
+    assert (bundle / "prompt.md").read_text(encoding="utf-8") == "hello pi"
     assert manifest["files"]["changed"]["added"] == ["args.txt"]
+
+
+def test_record_sets_trajectory_path_and_manifest(tmp_path):
+    ws = make_workspace(tmp_path)
+    bundle = tmp_path / "bundle"
+    manifest = record_failure(
+        agent="custom",
+        task="Record a trajectory",
+        workspace=ws,
+        out_dir=bundle,
+        command=[
+            "python3",
+            "-c",
+            "import os,pathlib; p=os.environ['REPLAYLOOM_TRAJECTORY']; "
+            "pathlib.Path(p).write_text('{\"type\":\"session\"}\\n'); "
+            "pathlib.Path('out.txt').write_text(p)",
+            "{prompt}",
+        ],
+    )
+    assert manifest["trajectory_file"] == "trajectory.jsonl"
+    assert (bundle / "trajectory.jsonl").is_file()
+    assert "session" in (bundle / "trajectory.jsonl").read_text(encoding="utf-8")
+    assert (ws / "out.txt").read_text(encoding="utf-8") == str(bundle / "trajectory.jsonl")
 
 
 def test_case_new_from_bundle_and_replay(tmp_path):

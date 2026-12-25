@@ -224,3 +224,6 @@ __marimo__/
 
 # ReplayLoom local runs
 .replayloom/
+
+# Node dependencies (pi-coding-agent SDK)
+node_modules/

@@ -126,6 +126,8 @@ def record_failure(
 
     run_env = dict(os.environ)
     run_env.update({str(k): str(v) for k, v in (env or {}).items()})
+    trajectory_file = out / "trajectory.jsonl"
+    run_env["REPLAYLOOM_TRAJECTORY"] = str(trajectory_file)
     rendered = render_command(
         template,
         prompt=task,
@@ -181,6 +183,7 @@ def record_failure(
         "dirs": {"initial": "initial", "final": "final", "logs": "logs"},
         "environment_file": "environment.json",
         "logs": {"stdout": "logs/stdout.log", "stderr": "logs/stderr.log"},
+        "trajectory_file": "trajectory.jsonl" if trajectory_file.is_file() else None,
     }
     write_json(out / "manifest.json", manifest)
     return manifest

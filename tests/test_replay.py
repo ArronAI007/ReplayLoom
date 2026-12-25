@@ -24,7 +24,11 @@ def test_load_case_resolves_prompt_file(tmp_path):
     case, loaded_dir = load_case(case_dir)
     assert loaded_dir == case_dir
     assert case["task"]["prompt"] == "fix the failing test"
-    assert case["agent"]["command"] == ["pi", "-p", "{prompt}"]
+    assert case["agent"]["command"] == [
+        "replayloom-pi-agent",
+        "--prompt-file",
+        "{prompt_file}",
+    ]
 
 
 def test_replay_clean_env_and_final_state_verification(case_factory, tmp_path, monkeypatch):
@@ -203,3 +207,26 @@ def test_invalid_case_raises(case_factory, tmp_path):
         assert "checks[0].type" in str(exc)
     else:
         raise AssertionError("expected validation error")
+
+
+def test_replay_sets_trajectory_env_and_artifact(case_factory, tmp_path):
+    script = (
+        "import os,pathlib;"
+        "p = os.environ['REPLAYLOOM_TRAJECTORY'];"
+        "pathlib.Path('out.txt').write_text(p);"
+        "pathlib.Path(p).write_text('{\"type\":\"agent_start\"}\\n')"
+    )
+    case_dir = case_factory(
+        command=["python3", "-c", script, "{prompt}"],
+        checks=[
+            {"type": "file_exists", "path": "out.txt"},
+            {"type": "file_contains", "path": "out.txt", "text": "trajectory.jsonl"},
+        ],
+    )
+    report = replay_case(case_dir, runs_dir=tmp_path / "runs")
+    assert report["status"] == "pass", report
+    trajectory = Path(report["artifacts"]["trajectory"])
+    assert trajectory.is_file()
+    assert trajectory.name == "trajectory.jsonl"
+    assert "agent_start" in trajectory.read_text(encoding="utf-8")
+    assert "REPLAYLOOM_TRAJECTORY" in report["env"]["keys"]

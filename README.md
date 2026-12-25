@@ -45,13 +45,24 @@ ReplayLoom 关注的不是「Agent 的思考过程像不像」，而是**它最�
 
 ## 安装
 
+Python 侧（Python >= 3.11，零第三方运行时依赖）：
+
 ```bash
-# Python >= 3.11，零运行时依赖
 pip install -e .
 replayloom --version
 ```
 
-也可以不安装直接运行：
+Pi Agent 端基于 `@earendil-works/pi-coding-agent` SDK（需要 Node.js >= 22.19）：
+
+```bash
+npm install --ignore-scripts
+```
+
+未执行 `npm install` 时，runner 也会自动回退解析本机 Pi 安装器管理的 SDK
+（`~/.pi/agent/install/releases/<version>/node_modules/@earendil-works/pi-coding-agent`）；
+也可以用 `PI_CODING_AGENT_MODULE` 显式指向包入口或包目录。
+
+也可以不安装 Python 包直接运行：
 
 ```bash
 PYTHONPATH=src python3 -m replayloom --help
@@ -89,7 +100,8 @@ replayloom gate examples/hello-fix \
 `record` 会真实执行 Agent 命令（适合无头模式），即使命令失败也会产出完整 Bundle：
 
 ```bash
-# 不写 -- 后面的命令时使用适配器默认命令：pi -p "{prompt}"
+# 不写 -- 后面的命令时使用适配器默认命令：
+# replayloom-pi-agent --prompt-file "{prompt_file}"
 replayloom record \
   --agent pi \
   --task-file prompts/bug-123.md \
@@ -100,6 +112,17 @@ replayloom record \
 使用自定义命令（命令里必须出现 `{prompt}` 或 `{prompt_file}`；没有占位符时自动在末尾追加 `{prompt}`）：
 
 ```bash
+# Pi SDK runner 支持模型、思考等级、工具白名单等参数
+replayloom record \
+  --agent pi \
+  --task "修复 issue #123" \
+  --workspace ./repo \
+  -o bundles/bug-123 \
+  -- replayloom-pi-agent \
+       --model "anthropic/claude-sonnet-4-5:high" \
+       --prompt-file "{prompt_file}"
+
+# 其他 Agent CLI 仍可按原样接入
 replayloom record \
   --agent claude \
   --task "修复 issue #123" \
@@ -119,6 +142,7 @@ bundles/bug-123/
   final/               # 失败后的最终工作区快照（失败产物，供分析）
   logs/stdout.log
   logs/stderr.log
+  trajectory.jsonl     # Pi SDK 会话事件（JSONL，由 runner 写出）
 ```
 
 说明：
@@ -172,7 +196,7 @@ cases/bug-123/
   },
   "agent": {
     "name": "pi",
-    "command": ["pi", "-p", "{prompt}"],
+    "command": ["replayloom-pi-agent", "--prompt-file", "{prompt_file}"],
     "env_mode": "clean"
   },
   "checks": [
@@ -217,6 +241,7 @@ replayloom replay cases/bug-123 --agent claude --json
   report.json
   stdout.log
   stderr.log
+  trajectory.jsonl    # Pi SDK 结构化会话事件（session 头 + agent/tool/message 事件）
   final_workspace/
 ```
 
@@ -279,13 +304,55 @@ Gate 判定：
 
 ---
 
-## Agent 适配
+## Agent 端
 
-内置默认无头命令（全部可通过 `case.agent.command` 或 CLI 覆盖）：
+### Pi：基于 `@earendil-works/pi-coding-agent` SDK
+
+`pi` 适配器的 agent 端不是简单的 CLI 模板，而是一个 Node runner
+（`src/replayloom/agent/pi_runner.mjs`），直接调用
+`@earendil-works/pi-coding-agent` 的 SDK：
+
+- 每个用例创建一个 **in-memory `SessionManager`**，不会读写用户持久化会话；
+- 以沙箱工作区为 `cwd` 运行一次 `session.prompt()`；
+- 订阅 `AgentSessionEvent`，把 session 头、`agent_start`、`message_end`、
+  `tool_execution_*`、`agent_settled` 等事件写入 JSONL 轨迹
+  （`REPLAYLOOM_TRAJECTORY` 或 `--events`）；
+- 最终 assistant 文本写到 stdout，诊断写到 stderr；
+- 当 assistant 的 `stopReason` 不是 `stop`（`error` / `aborted` / `length` 等）时
+  以非零退出码结束，让 ReplayLoom 正确判定 Agent 失败；
+- Python 侧通过 `replayloom-pi-agent`（`pi_bridge.py`）启动 Node runner，
+  POSIX 上使用 `execv` 交接进程，超时按进程组直接终止 Node。
+
+可用参数（写在 `case.agent.command` 或 `--agent` 命令模板中）：
+
+```bash
+replayloom-pi-agent \
+  --prompt-file "{prompt_file}" \
+  [--model provider/model[:thinking] | --model fuzzy-name] \
+  [--provider <id>] \
+  [--thinking off|minimal|low|medium|high|xhigh|max] \
+  [--tools read,bash,edit,write] \
+  [--exclude-tools <list>] \
+  [--no-tools] \
+  [--agent-dir <pi config dir>] \
+  [--events <trajectory.jsonl>]
+```
+
+示例：用 Pi SDK 指定模型重放
+
+```bash
+replayloom replay cases/bug-123 \
+  --agent '["replayloom-pi-agent","--model","anthropic/claude-sonnet-4-5:high","--prompt-file","{prompt_file}"]'
+```
+
+默认模型、认证与资源配置沿用 Pi 的 settings / auth（`~/.pi/agent`，或
+`--agent-dir` / `PI_CODING_AGENT_DIR`）。
+
+### 其他适配器
 
 | 适配器 | 默认命令 |
 | --- | --- |
-| `pi` | `pi -p "{prompt}"` |
+| `pi` | `replayloom-pi-agent --prompt-file "{prompt_file}"`（`@earendil-works/pi-coding-agent` SDK） |
 | `codex` | `codex exec --full-auto "{prompt}"` |
 | `claude` | `claude -p "{prompt}" --dangerously-skip-permissions` |
 | `opencode` | `opencode run "{prompt}"` |
@@ -296,10 +363,12 @@ Gate 判定：
 
 ```bash
 replayloom replay cases/bug-123 --agent '["claude","-p","{prompt}","--model","sonnet"]'
-replayloom replay cases/bug-123 --agent 'pi --provider anthropic -p "{prompt}"'
+replayloom replay cases/bug-123 --agent 'codex exec --full-auto "{prompt}"'
 ```
 
 每条 Agent 命令都以工作区为 cwd、无 stdin 运行；超时按进程组终止。
+`trajectory.jsonl` 目前由 Pi SDK runner 产出，其他适配器可通过 `REPLAYLOOM_TRAJECTORY`
+环境变量自行写入。
 
 ---
 
@@ -313,8 +382,8 @@ replayloom replay cases/bug-123 --agent 'pi --provider anthropic -p "{prompt}"'
     ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
   run: |
     replayloom gate cases/*/case.json \
-      --baseline '["pi","-p","{prompt}"]' \
-      --candidate '["pi","-p","{prompt}"]' \
+      --baseline '["replayloom-pi-agent","--prompt-file","{prompt_file}"]' \
+      --candidate '["replayloom-pi-agent","--prompt-file","{prompt_file}"]' \
       --report-json reports/gate.json \
       --report-md reports/gate.md
 ```
@@ -331,11 +400,15 @@ src/replayloom/
   capture.py     # record 捕获 Bundle、case new 转回归用例
   case.py        # case.json 模型、加载与校验
   agents.py      # Pi/Codex/Claude/OpenCode 适配器与命令模板解析
+  pi_bridge.py   # replayloom-pi-agent：定位 Node 并启动 Pi SDK runner
+  agent/
+    pi_runner.mjs # Agent 端：@earendil-works/pi-coding-agent SDK 会话与事件轨迹
   sandbox.py     # 干净工作区物化、环境变量白名单
   runner.py      # 单用例重放、超时控制、报告与产物
   verify.py      # 确定性最终状态检查
   gate.py        # 旧/新版本比较、Gate 判定、Markdown/JSON 报告
   util.py        # 哈希、快照、脱敏、路径安全等工具
+package.json / package-lock.json  # Node 侧依赖：@earendil-works/pi-coding-agent 1.11.0
 examples/
   hello-fix/                      # 可离线运行的 mock 用例
   github-actions-pr-gate.yml      # PR Gate workflow 示例
@@ -347,6 +420,8 @@ tests/                            # pytest 用例（无外部依赖）
 - **最终状态优先**：验证器不读取轨迹、不匹配自然语言回答，避免把 Agent 的措辞/路径差异误判为回归。
 - **用例自包含、可复现**：初始工作区、prompt、检查规则都在用例目录内；git 用例固定基线提交。
 - **旧新对比**：同一用例对 baseline / candidate 各跑一次，只在干净沙箱中比较。
+- **Agent 端基于 Pi SDK**：默认 Pi 驱动直接 import `@earendil-works/pi-coding-agent`，使用
+  in-memory 会话并把结构化事件写到运行目录；轨迹仅作观测，不参与通过判定。
 - **默认安全落盘**：环境快照脱敏；报告中只记录环境变量名。prompt/logs/产物按原样保存，由使用者负责脱敏。
 - **零运行时依赖**：仅使用 Python 标准库，方便放进任意 CI 镜像。
 
@@ -361,14 +436,15 @@ tests/                            # pytest 用例（无外部依赖）
 - 干净工作区重放（`files` 快照与 `git` 克隆）；环境变量白名单；超时进程组清理
 - 9 类确定性最终状态检查
 - `baseline` vs `candidate` 比较、PR Gate 退出码与 JSON/Markdown 报告
-- Pi / Codex / Claude / OpenCode 默认命令模板
+- Pi agent 端基于 `@earendil-works/pi-coding-agent` SDK（in-memory 会话、结构化 JSONL 轨迹）
+- Codex / Claude / OpenCode 默认命令模板
 
 后续方向：
 
 - 从「已经发生的失败」导入现有日志/产物，生成 Bundle（`import` 子命令）
 - Docker / 容器隔离后端，支持依赖与网络配额
 - 套件配置与用例目录扫描（`replayloom.yml`）、并发重放
-- 真实的轨迹记录（tool calls / token 用量）与成本对比（仅作观测，不参与最终状态判定）
+- 基于已记录的 Pi 轨迹做 token/费用汇总与对比（仅观测，不参与最终状态判定）
 - PR 评论与 SARIF/Annotations 输出
 
 ---
@@ -379,4 +455,4 @@ tests/                            # pytest 用例（无外部依赖）
 python3 -m pytest -q
 ```
 
-测试覆盖：命令模板与适配器、全部检查类型与错误详情、干净环境隔离、工作区隔离、超时、git 工作区、捕获与脱敏、Bundle→用例转换、baseline/candidate 比较与 Gate 退出码/报告。
+测试覆盖：命令模板与适配器、Pi SDK runner（使用 fake SDK 校验事件轨迹/模型解析/错误退出码）与 `replayloom-pi-agent` 启动器、全部检查类型与错误详情、干净环境隔离、工作区隔离、超时、git 工作区、捕获与脱敏、Bundle→用例转换、baseline/candidate 比较与 Gate 退出码/报告。

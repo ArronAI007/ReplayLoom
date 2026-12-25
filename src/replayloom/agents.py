@@ -16,8 +16,8 @@ from .util import ReplayLoomError
 # These are defaults and can be overridden per case or per gate invocation.
 ADAPTERS: dict[str, dict[str, Any]] = {
     "pi": {
-        "command": ["pi", "-p", "{prompt}"],
-        "notes": "Pi coding agent non-interactive print mode.",
+        "command": ["replayloom-pi-agent", "--prompt-file", "{prompt_file}"],
+        "notes": "Pi coding agent via @earendil-works/pi-coding-agent SDK (in-memory session).",
     },
     "codex": {
         "command": ["codex", "exec", "--full-auto", "{prompt}"],

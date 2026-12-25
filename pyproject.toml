@@ -25,6 +25,7 @@ dev = ["pytest>=8"]
 
 [project.scripts]
 replayloom = "replayloom.cli:main"
+replayloom-pi-agent = "replayloom.pi_bridge:main"
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -35,6 +36,9 @@ version = { attr = "replayloom.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+replayloom = ["agent/*.mjs"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
